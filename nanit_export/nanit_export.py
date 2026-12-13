@@ -204,7 +204,8 @@ class NanitClient:
             for row in body.get("calendar", []):
                 rows[row.get("uid") or json.dumps(row, sort_keys=True)] = row
             lo = hi + 1
-        kept = [r for r in rows.values() if isinstance(r.get("time"), (int, float)) and start <= r["time"] <= end]
+        merged = _merge_camera_sleep(list(rows.values()))
+        kept = [r for r in merged if isinstance(r.get("time"), (int, float)) and start <= r["time"] <= end]
         return sorted(kept, key=lambda r: r["time"])
 
     def feed(self, baby_uid: str, start: int, end: int) -> list[dict]:
@@ -230,6 +231,39 @@ class NanitClient:
 
     def messages(self, baby_uid: str, limit: int) -> list[dict]:
         return (self.get(f"/babies/{baby_uid}/messages", {"limit": limit}) or {}).get("messages", [])
+
+
+def _merge_camera_sleep(rows: list[dict]) -> list[dict]:
+    """Merge overlapping camera sleep sessions into one.
+
+    Nanit builds auto_sleep sessions per request and splits any that cross the
+    window's edge, so overlapping requests return the same sleep whole and in pieces.
+    """
+    def span(r: dict) -> tuple[float, float] | None:
+        b = r.get("begin_ts") or r.get("time")
+        e = r.get("end_ts")
+        if not isinstance(b, (int, float)):
+            return None
+        if not isinstance(e, (int, float)):
+            d = r.get("duration")
+            e = b + d if isinstance(d, (int, float)) else None
+        return (b, e) if e is not None and e >= b else None
+
+    other, sleep = [], []
+    for r in rows:
+        sp = span(r) if r.get("type") == "auto_sleep" else None
+        (sleep if sp else other).append((sp, r))
+    out: list[dict] = [r for _, r in other]
+    cur: dict | None = None
+    for (b, e), r in sorted(sleep, key=lambda x: (x[0][0], -x[0][1])):
+        if cur is not None and b <= cur["end_ts"]:
+            if e > cur["end_ts"]:
+                cur["end_ts"] = e
+                cur["duration"] = cur["end_ts"] - cur["begin_ts"]
+            continue
+        cur = {**r, "begin_ts": b, "time": b, "end_ts": e, "duration": e - b}
+        out.append(cur)
+    return out
 
 
 def _err_text(body: Any) -> str:
