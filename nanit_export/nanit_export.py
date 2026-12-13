@@ -52,7 +52,8 @@ HEADERS = {
     "User-Agent": "Nanit/767 CFNetwork/1498.700.2 Darwin/23.6.0",
     "Accept": "application/json",
 }
-CALENDAR_CHUNK_DAYS = 14  # the API silently drops the oldest sleep sessions from large ranges
+CALENDAR_CHUNK_DAYS = 7  # large ranges silently drop camera sleep sessions
+CALENDAR_OVERLAP_S = 86400  # sessions crossing a window edge are returned by neither window
 FEED_MAX_ROWS = 50  # /feed returns at most this many rows (the newest) per call
 TIMEOUT = 30
 
@@ -187,16 +188,24 @@ class NanitClient:
         return (self.get("/babies") or {}).get("babies", [])
 
     def calendar(self, baby_uid: str, start: int, end: int) -> list[dict]:
+        """Care logs and camera sleep sessions that start within [start, end].
+
+        Nanit only returns a session lying wholly inside the requested window, and
+        large windows drop sessions too, so ask in small pieces that overlap by a day
+        on each side, then de-duplicate and keep what starts in range.
+        """
         rows: dict[str, dict] = {}
         lo = start
         step = CALENDAR_CHUNK_DAYS * 86400
         while lo <= end:
             hi = min(lo + step - 1, end)
-            body = self.get(f"/babies/{baby_uid}/calendar", {"start": lo, "end": hi}) or {}
+            params = {"start": lo - CALENDAR_OVERLAP_S, "end": hi + CALENDAR_OVERLAP_S}
+            body = self.get(f"/babies/{baby_uid}/calendar", params) or {}
             for row in body.get("calendar", []):
                 rows[row.get("uid") or json.dumps(row, sort_keys=True)] = row
             lo = hi + 1
-        return sorted(rows.values(), key=lambda r: r.get("time") or 0)
+        kept = [r for r in rows.values() if isinstance(r.get("time"), (int, float)) and start <= r["time"] <= end]
+        return sorted(kept, key=lambda r: r["time"])
 
     def feed(self, baby_uid: str, start: int, end: int) -> list[dict]:
         """Page backwards through the sleep timeline: each call returns the newest 50."""
