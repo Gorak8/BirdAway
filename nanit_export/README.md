@@ -28,7 +28,7 @@ renewed automatically. **Treat that file like a password**: it gives full access
 | File | Source | Contents |
 |---|---|---|
 | `care_logs.*` | `GET /babies/{uid}/calendar` | Care Logs: `bottle_feed` (feed_amount ml), `nursing` (left/right_duration s), `diaper_change` (change_type), `pumping`, manual `sleep`; plus camera sleep sessions `auto_sleep` / `semi_auto_sleep` (duration, net_duration s) |
-| `sleep_events.*` | `GET /babies/{uid}/feed` | Sleep timeline: `FELL_ASLEEP`, `WOKE_UP`, `PUT_IN_BED`, `REMOVED`, `VISIT`, ... |
+| `sleep_events.*` | `GET /babies/{uid}/feed` | Last `--feed-days` (default 30) of the sleep timeline (slow to page through): `FELL_ASLEEP`, `WOKE_UP`, `PUT_IN_BED`, `REMOVED`, `VISIT`, ... |
 | `messages.*` | `GET /babies/{uid}/messages` | Most recent motion / sound alerts (`--messages N`, default 100) |
 | `daily_summary.*` | computed | One row per day: sleep hours/sessions, bottles + ml, nursing minutes, diapers by type, event counts |
 | `babies.*`, `export_info.json` | `GET /babies` | Baby/camera profile, export metadata |

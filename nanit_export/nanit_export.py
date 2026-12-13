@@ -213,6 +213,8 @@ class NanitClient:
                     new += 1
             if len(batch) < FEED_MAX_ROWS or new == 0:
                 break
+            if self.verbose is False:
+                print(f"    sleep_events: {len(rows)} so far...", file=sys.stderr, flush=True)
             oldest = min(int(r.get("time") or hi) for r in batch)
             hi = oldest if oldest < hi else hi - 1  # inclusive bounds; dedupe handles overlap
         return sorted(rows.values(), key=lambda r: r.get("time") or 0)
@@ -423,7 +425,8 @@ def cmd_export(client: NanitClient, args) -> None:
                 return []
 
         care = fetch("care_logs", lambda: client.calendar(uid, start, end))
-        feed = fetch("sleep_events", lambda: client.feed(uid, start, end))
+        feed_start = start if args.feed_days == 0 else max(start, end + 1 - args.feed_days * 86400)
+        feed = fetch("sleep_events", lambda: client.feed(uid, feed_start, end))
         msgs = [] if args.messages == 0 else fetch("messages", lambda: client.messages(uid, args.messages))
 
         combined["babies"].append(scrub(b))
@@ -474,6 +477,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", default="nanit_data", help="output folder (default ./nanit_data)")
     s.add_argument("--baby", help="only this baby (uid or name)")
     s.add_argument("--tz", help="IANA timezone for day boundaries, e.g. America/New_York (default: system)")
+    s.add_argument("--feed-days", type=int, default=30,
+                   help="days of the detailed sleep timeline to fetch; it is slow, ~2 days per minute "
+                        "(default 30, 0 = the whole range)")
     s.add_argument("--messages", type=int, default=100, help="how many recent motion/sound alerts (0 = skip)")
     s.set_defaults(fn=cmd_export)
 
