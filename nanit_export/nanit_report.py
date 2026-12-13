@@ -8,6 +8,7 @@ Writes to the output folder:
     report.html          charts (open in any browser; works offline)
     <baby>_daily.csv     one row per day   (also .json)
     <baby>_entries.csv   one row per entry: sleep, feed, diaper, medication (also .json)
+    <baby>_all_data.json daily rows and entries together in one file
 
 Standard library only (Python 3.9+). Times are in this computer's local timezone.
 """
@@ -130,8 +131,32 @@ def build_entries(care: list[dict]) -> list[dict]:
     return rows
 
 
+NIGHT_FROM = dtime(19, 0)  # the night before a date starts at 7pm the previous evening...
+NIGHT_UNTIL = dtime(7, 0)  # ...and takes in camera sleep that starts before 7am on the date
+WAKING_GAP_S = 10 * 60  # an awake gap of 10+ minutes between night sleep sessions counts as a waking
+BEDTIME_MIN_S = 10 * 60  # bedtime = start of the first night session at least this long
+
+
+def night_summary(d: date, sessions: list[tuple[float, float]]) -> dict[str, Any]:
+    """The night that ends on the morning of d, from camera sleep sessions."""
+    lo = datetime.combine(d - timedelta(days=1), NIGHT_FROM).timestamp()
+    hi = datetime.combine(d, NIGHT_UNTIL).timestamp()
+    night = sorted(s for s in sessions if lo <= s[0] < hi)
+    if not night:
+        return {"bedtime": "", "wake_time": "", "night_sleep_hours": 0, "night_wakings": 0}
+    bed = next((s[0] for s in night if s[1] - s[0] >= BEDTIME_MIN_S), night[0][0])
+    gaps = sum(1 for a, b in zip(night, night[1:]) if b[0] - a[1] >= WAKING_GAP_S)
+    return {
+        "bedtime": local(bed).strftime("%H:%M"),
+        "wake_time": local(night[-1][1]).strftime("%H:%M"),
+        "night_sleep_hours": round(sum(e - s for s, e in night) / 3600, 2),
+        "night_wakings": gaps,
+    }
+
+
 def build_daily(care: list[dict], through: date) -> list[dict]:
     days: dict[date, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    sessions: list[tuple[float, float]] = []
     for r in care:
         t = _f(r.get("time"))
         typ = r.get("type")
@@ -141,6 +166,7 @@ def build_daily(care: list[dict], through: date) -> list[dict]:
         if typ in CAMERA_SLEEP:
             iv = interval(r)
             if iv:
+                sessions.append(iv)
                 d["sleep_sessions"] += 1
                 for day, secs in split_by_day(*iv).items():
                     days[day]["sleep_hours"] += secs / 3600
@@ -176,6 +202,8 @@ def build_daily(care: list[dict], through: date) -> list[dict]:
         for c in cols:
             x = v.get("bottle_ml", 0) / ML_PER_OZ if c == "bottle_oz" else v.get(c, 0)
             row[c] = round(x, 2) if c.endswith(("_ml", "_oz", "_hours", "_min")) else int(x)
+            if c == "sleep_sessions":
+                row.update(night_summary(d, sessions))
         out.append(row)
         d += timedelta(days=1)
     return out
@@ -494,7 +522,8 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     care_all = json.loads((data / "care_logs.json").read_text())
     info = data / "export_info.json"
-    exported = datetime.fromisoformat(json.loads(info.read_text())["exported_at"]) if info.exists() else datetime.now()
+    meta = json.loads(info.read_text()) if info.exists() else {}
+    exported = datetime.fromisoformat(meta["exported_at"]) if "exported_at" in meta else datetime.now()
     through = exported.date()  # the export day itself is unfinished: marked partial_day
     names = sorted({r.get("baby_name") or r.get("baby_uid") for r in care_all})
     for name in names:
@@ -509,6 +538,18 @@ def main() -> int:
         (out / f"{slug}_daily.json").write_text(json.dumps(daily, indent=2))
         write_csv(out / f"{slug}_entries.csv", entries)
         (out / f"{slug}_entries.json").write_text(json.dumps(entries, indent=2))
+        combined = {
+            "baby": str(name),
+            "exported_at": exported.isoformat(),
+            "timezone": meta.get("timezone"),
+            "first_day": daily[0]["date"],
+            "last_day": daily[-1]["date"],
+            "notes": "daily = one row per day (partial_day marks a day that was not over at export time); "
+            "entries = every logged event. Overlapping camera sleep sessions are merged.",
+            "daily": daily,
+            "entries": entries,
+        }
+        (out / f"{slug}_all_data.json").write_text(json.dumps(combined, indent=2))
         report = out / ("report.html" if len(names) == 1 else f"{slug}_report.html")
         report.write_text(report_html(str(name), daily, care, args.timeline_days), encoding="utf-8")
         print(f"{name}: {len(daily)} days, {len(entries)} entries -> {out.resolve()}")

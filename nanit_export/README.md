@@ -52,3 +52,13 @@ python3 nanit_report.py        # reads ./nanit_data, writes ./nanit_report/
 - `report.html`: charts (bottle intake, sleep per day, sleep and bottles by time of day, diapers per week). Opens offline in any browser.
 - `<baby>_daily.csv` / `.json`: one row per day (bottle oz/ml, feeds, diapers by type, camera sleep hours split at midnight, logged naps, medications). The export day itself is marked `partial_day`.
 - `<baby>_entries.csv` / `.json`: one row per entry with `start_local`, `end_local`, `category` (sleep / feed / diaper / medication / pumping), `amount_ml`, `amount_oz`, `duration_min`, `detail`, `note`.
+- `<baby>_all_data.json`: the daily rows and all entries together in one file.
+- Overnight columns in the daily file: `bedtime`, `wake_time`, `night_sleep_hours`, `night_wakings`. They describe the night that ends on that date's morning: camera sleep starting between 7pm the evening before and 7am. A waking is an awake gap of 10 minutes or more.
+
+## Run it every morning (macOS)
+
+`nanit_daily.sh` exports everything since `NANIT_SINCE` through today (today's row holds last night and the morning so far; it is marked `partial_day` and filled in on the next run), rebuilds the report, and copies `<baby>_nanit_all_data.json` and `<baby>_daily.csv` into `NANIT_DRIVE_DIR`. That should be a local folder that [Google Drive for desktop](https://www.google.com/drive/download/) syncs (Drive settings > My Mac > Add folder). macOS does not let a launchd job write into `~/Library/CloudStorage/GoogleDrive-…` itself, so don't use the 'My Drive' folder. If the login has expired or a step fails, it shows a macOS notification. Log in once by hand first (`python3 nanit_export.py login`).
+
+Schedule it with launchd. Create `~/Library/LaunchAgents/com.nanit.daily.plist` with `StartCalendarInterval` (Hour 7, Minute 0) and `ProgramArguments` `/bin/zsh /path/to/nanit_daily.sh`. Set `NANIT_SINCE` and `NANIT_DRIVE_DIR` under `EnvironmentVariables`. Then run `launchctl load ~/Library/LaunchAgents/com.nanit.daily.plist`. If the Mac is asleep at 7, launchd runs the job when it wakes.
+
+To keep a Google Sheet up to date, paste `sheet_import.gs` into the Sheet (Extensions > Apps Script), set its two names, and run `installDailyTrigger` once. From then on it copies the CSV into the Sheet's first tab every day at about 7:45.
