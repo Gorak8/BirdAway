@@ -52,7 +52,7 @@ HEADERS = {
     "User-Agent": "Nanit/767 CFNetwork/1498.700.2 Darwin/23.6.0",
     "Accept": "application/json",
 }
-CALENDAR_CHUNK_DAYS = 90  # the API rejects / truncates larger ranges
+CALENDAR_CHUNK_DAYS = 14  # the API silently drops the oldest sleep sessions from large ranges
 FEED_MAX_ROWS = 50  # /feed returns at most this many rows (the newest) per call
 TIMEOUT = 30
 
