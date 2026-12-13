@@ -42,3 +42,13 @@ to video clips/images are removed. Sessions in `daily_summary` count on the day 
   some endpoints answer HTTP 403; the tool skips those and keeps going.
 - Temperature/humidity are only available live over the camera websocket, not as history, so
   they are not exported.
+
+## Charts and app-ready files
+
+```bash
+python3 nanit_report.py        # reads ./nanit_data, writes ./nanit_report/
+```
+
+- `report.html`: charts (bottle intake, sleep per day, sleep and bottles by time of day, diapers per week). Opens offline in any browser.
+- `<baby>_daily.csv` / `.json`: one row per day (bottle oz/ml, feeds, diapers by type, camera sleep hours split at midnight, logged naps, medications). The export day itself is marked `partial_day`.
+- `<baby>_entries.csv` / `.json`: one row per entry with `start_local`, `end_local`, `category` (sleep / feed / diaper / medication / pumping), `amount_ml`, `amount_oz`, `duration_min`, `detail`, `note`.
