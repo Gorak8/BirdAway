@@ -53,6 +53,7 @@ python3 nanit_report.py        # reads ./nanit_data, writes ./nanit_report/
 - `<baby>_daily.csv` / `.json`: one row per day (bottle oz/ml, feeds, diapers by type, camera sleep hours split at midnight, logged naps, medications). The export day itself is marked `partial_day`.
 - `<baby>_entries.csv` / `.json`: one row per entry with `start_local`, `end_local`, `category` (sleep / feed / diaper / medication / pumping), `amount_ml`, `amount_oz`, `duration_min`, `detail`, `note`.
 - `<baby>_all_data.json`: the daily rows and all entries together in one file.
+- `<baby>_log.csv`: one row per event (date, time, end_time, activity, detail, amount_oz, amount_ml, minutes, source, note), ready for a spreadsheet. `<baby>_log_recent.csv` has only the last 3 days, which is what the daily job uploads. For sleeps with an end time, `minutes` is worked out from the start and end times, because the durations stored on logged sleeps are not reliable.
 - Overnight columns in the daily file: `bedtime`, `wake_time`, `night_sleep_hours`, `night_wakings`. They describe the night that ends on that date's morning: camera sleep starting between 7pm the evening before and 7am. A waking is an awake gap of 10 minutes or more.
 
 ## Run it every morning (macOS)

@@ -2,7 +2,7 @@
 # Daily Nanit refresh, meant to be run by launchd (see README "Run it every morning").
 #   1. export from NANIT_SINCE through today into ./nanit_data (today = last night + this morning)
 #   2. rebuild ./nanit_report (charts, daily CSV, combined JSON)
-#   3. copy <baby>_nanit_all_data.json and <baby>_daily.csv into NANIT_DRIVE_DIR
+#   3. copy <baby>_nanit_all_data.json, <baby>_daily.csv and <baby>_log_recent.csv into NANIT_DRIVE_DIR
 #      (a folder that Google Drive for desktop syncs), overwriting yesterday's copies
 # Nothing here needs your password: it uses the saved session from `nanit_export.py login`.
 set -u
@@ -44,6 +44,7 @@ for f in nanit_report/*_all_data.json; do
   slug="${${f:t}%_all_data.json}"
   cp "$f" "$DRIVE_DIR/${slug}_nanit_all_data.json" || { notify "Copy to Google Drive failed."; exit 1; }
   cp "nanit_report/${slug}_daily.csv" "$DRIVE_DIR/${slug}_daily.csv" || { notify "Copy to Google Drive failed."; exit 1; }
+  cp "nanit_report/${slug}_log_recent.csv" "$DRIVE_DIR/${slug}_log_recent.csv" || { notify "Copy to Google Drive failed."; exit 1; }
   echo "copied ${slug} files to $DRIVE_DIR"
 done
 echo "done"

@@ -9,6 +9,8 @@ Writes to the output folder:
     <baby>_daily.csv     one row per day   (also .json)
     <baby>_entries.csv   one row per entry: sleep, feed, diaper, medication (also .json)
     <baby>_all_data.json daily rows and entries together in one file
+    <baby>_log.csv       every event as date, time, end_time, activity, detail, amounts (for a spreadsheet)
+    <baby>_log_recent.csv  the same, for the last RECENT_LOG_DAYS days only
 
 Standard library only (Python 3.9+). Times are in this computer's local timezone.
 """
@@ -26,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 ML_PER_OZ = 29.5735
+RECENT_LOG_DAYS = 3  # today, yesterday and the day before: enough to redo any late edits in the app
 CAMERA_SLEEP = {"auto_sleep", "semi_auto_sleep"}
 
 
@@ -207,6 +210,36 @@ def build_daily(care: list[dict], through: date) -> list[dict]:
         out.append(row)
         d += timedelta(days=1)
     return out
+
+
+LOG_ACTIVITY = {"bottle_feed": "Bottle", "nursing": "Nursing", "diaper_change": "Diaper",
+                "medication": "Medication", "pumping": "Pumping", "sleep": "Sleep", "auto_sleep": "Sleep",
+                "semi_auto_sleep": "Sleep"}
+
+
+def build_log(entries: list[dict]) -> list[dict]:
+    """One spreadsheet-friendly row per event: date, start/end clock times, what happened."""
+    rows = []
+    for e in entries:
+        start = datetime.fromtimestamp(e["start_unix"])
+        end = datetime.fromtimestamp(e["end_unix"]) if e["end_unix"] != "" else None
+        if end is not None:
+            minutes = round((end - start).total_seconds() / 60, 1)  # logged sleeps carry unreliable durations
+        else:
+            minutes = e["duration_min"]
+        rows.append({
+            "date": start.date().isoformat(),
+            "time": start.strftime("%H:%M"),
+            "end_time": end.strftime("%H:%M") if end else "",
+            "activity": LOG_ACTIVITY.get(e["type"], e["type"]),
+            "detail": "" if e["detail"] == "bottle" else e["detail"],
+            "amount_oz": e["amount_oz"],
+            "amount_ml": e["amount_ml"],
+            "minutes": minutes,
+            "source": e["source"],
+            "note": e["note"],
+        })
+    return rows
 
 
 def write_csv(path: Path, rows: list[dict]) -> None:
@@ -538,6 +571,10 @@ def main() -> int:
         (out / f"{slug}_daily.json").write_text(json.dumps(daily, indent=2))
         write_csv(out / f"{slug}_entries.csv", entries)
         (out / f"{slug}_entries.json").write_text(json.dumps(entries, indent=2))
+        log = build_log(entries)
+        write_csv(out / f"{slug}_log.csv", log)
+        recent_from = (through - timedelta(days=RECENT_LOG_DAYS - 1)).isoformat()
+        write_csv(out / f"{slug}_log_recent.csv", [r for r in log if r["date"] >= recent_from])
         combined = {
             "baby": str(name),
             "exported_at": exported.isoformat(),
