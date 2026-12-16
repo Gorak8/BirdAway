@@ -56,6 +56,7 @@ CALENDAR_CHUNK_DAYS = 7  # large ranges silently drop camera sleep sessions
 CALENDAR_OVERLAP_S = 86400  # sessions crossing a window edge are returned by neither window
 FEED_MAX_ROWS = 50  # /feed returns at most this many rows (the newest) per call
 TIMEOUT = 30
+RETRY_WAITS = (5, 20, 60)  # seconds to wait before each retry of a failed GET
 
 
 class NanitError(Exception):
@@ -76,13 +77,24 @@ def _request(method: str, url: str, headers: dict[str, str], body: Any = None) -
         data = json.dumps(body).encode()
         hdrs["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            status, raw = resp.status, resp.read()
-    except urllib.error.HTTPError as err:  # non-2xx, including Nanit's 482 "MFA required"
-        status, raw = err.code, err.read()
-    except urllib.error.URLError as err:
-        raise NanitError(f"Network error: {err.reason}") from None
+    # GETs are safe to repeat: retry timeouts, network errors and 5xx a few times.
+    attempts = len(RETRY_WAITS) + 1 if method == "GET" else 1
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                status, raw = resp.status, resp.read()
+        except urllib.error.HTTPError as err:  # non-2xx, including Nanit's 482 "MFA required"
+            status, raw = err.code, err.read()
+            if status >= 500 and attempt < attempts - 1:
+                time.sleep(RETRY_WAITS[attempt])
+                continue
+        except (urllib.error.URLError, TimeoutError, OSError) as err:
+            if attempt < attempts - 1:
+                time.sleep(RETRY_WAITS[attempt])
+                continue
+            reason = getattr(err, "reason", err)
+            raise NanitError(f"Network error after {attempts} tries: {reason}") from None
+        break
     try:
         parsed = json.loads(raw) if raw else None
     except ValueError:
