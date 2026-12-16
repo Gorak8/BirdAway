@@ -1,0 +1,7 @@
+# uploaded by gcloud run deploy --source (this file replaces .gitignore for the upload,
+# so the copied nanit_export.py and nanit_report.py are included)
+.gcloudignore
+.gitignore
+__pycache__/
+*.md
+*.sh

@@ -1,0 +1,3 @@
+# setup.sh copies these in from ../nanit_export before each deploy
+nanit_export.py
+nanit_report.py
